@@ -128,20 +128,13 @@ function renderTags(): void {
     if (!tag) return '';
 
     return `
-      <div class="tag-card" data-tag-id="${tag.id}">
+      <div class="tag-card clickable" data-tag-id="${tag.id}" ${stat.savedUrlCount === 0 ? 'data-empty="true"' : ''}>
         <div class="tag-card-header">
           <div class="tag-info">
             <div class="tag-color" style="background-color: ${tag.color}"></div>
             <span class="tag-name">${escapeHtml(tag.name)}</span>
           </div>
           <div class="tag-actions">
-            <button class="btn-icon open-tabs" title="Open all in new window" ${stat.savedUrlCount === 0 ? 'disabled' : ''}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
-                <polyline points="15 3 21 3 21 9"></polyline>
-                <line x1="10" y1="14" x2="21" y2="3"></line>
-              </svg>
-            </button>
             <button class="btn-icon edit-tag" title="Edit">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
@@ -173,12 +166,28 @@ function renderTags(): void {
   // Add event listeners
   tagsList.querySelectorAll('.tag-card').forEach(card => {
     const tagId = (card as HTMLElement).dataset.tagId!;
+    const isEmpty = (card as HTMLElement).dataset.empty === 'true';
 
-    card.querySelector('.edit-tag')?.addEventListener('click', () => openEditModal(tagId));
-    card.querySelector('.delete-tag')?.addEventListener('click', () => openDeleteModal(tagId));
-    card.querySelector('.open-tabs')?.addEventListener('click', () => openTabsByTag(tagId));
+    // Click on card to open all tabs (unless empty)
+    card.addEventListener('click', (e) => {
+      // Don't trigger if clicking on buttons or links
+      if ((e.target as HTMLElement).closest('.btn-icon, .saved-tabs-link')) return;
+      if (!isEmpty) {
+        openTabsByTag(tagId);
+      }
+    });
+
+    card.querySelector('.edit-tag')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openEditModal(tagId);
+    });
+    card.querySelector('.delete-tag')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openDeleteModal(tagId);
+    });
     card.querySelector('.saved-tabs-link')?.addEventListener('click', (e) => {
       e.preventDefault();
+      e.stopPropagation();
       navigateToSavedTabsWithFilter(tagId);
     });
   });
@@ -333,7 +342,7 @@ function renderSavedTabs(): void {
     const faviconUrl = tab.favicon || `https://www.google.com/s2/favicons?domain=${encodeURIComponent(new URL(tab.url).hostname)}&sz=32`;
 
     return `
-      <div class="saved-tab-card ${stale ? 'stale' : ''} ${tab.isOpen ? 'is-open' : ''}" data-tab-id="${tab.id}" data-is-open="${tab.isOpen}" data-chrome-tab-id="${tab.tabId || ''}" data-window-id="${tab.windowId || ''}">
+      <div class="saved-tab-card clickable ${stale ? 'stale' : ''} ${tab.isOpen ? 'is-open' : ''}" data-tab-id="${tab.id}" data-is-open="${tab.isOpen}" data-chrome-tab-id="${tab.tabId || ''}" data-window-id="${tab.windowId || ''}">
         <div class="saved-tab-header">
           <img class="saved-tab-favicon" src="${faviconUrl}" alt="" onerror="this.style.display='none'">
           <div class="saved-tab-info">
@@ -346,22 +355,6 @@ function renderSavedTabs(): void {
             </div>
           </div>
           <div class="saved-tab-actions">
-            ${tab.isOpen ? `
-              <button class="btn-icon focus-tab" title="Go to tab">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <circle cx="11" cy="11" r="8"></circle>
-                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                </svg>
-              </button>
-            ` : `
-              <button class="btn-icon open-tab" title="Open in new tab">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
-                  <polyline points="15 3 21 3 21 9"></polyline>
-                  <line x1="10" y1="14" x2="21" y2="3"></line>
-                </svg>
-              </button>
-            `}
             <button class="btn-icon danger delete-tab" title="Delete">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <polyline points="3 6 5 6 21 6"></polyline>
@@ -395,15 +388,22 @@ function renderSavedTabs(): void {
     const chromeTabId = parseInt((card as HTMLElement).dataset.chromeTabId || '0');
     const windowId = parseInt((card as HTMLElement).dataset.windowId || '0');
 
-    // Focus/Open button
-    if (isOpen) {
-      card.querySelector('.focus-tab')?.addEventListener('click', () => focusTab(chromeTabId, windowId));
-    } else {
-      card.querySelector('.open-tab')?.addEventListener('click', () => openSavedTab(tabId));
-    }
+    // Click on card to focus (if open) or open (if closed)
+    card.addEventListener('click', (e) => {
+      // Don't trigger if clicking on buttons, tags, or dropdowns
+      if ((e.target as HTMLElement).closest('.btn-icon, .tag-chip, .add-tag-select')) return;
+      if (isOpen) {
+        focusTab(chromeTabId, windowId);
+      } else {
+        openSavedTab(tabId);
+      }
+    });
 
     // Delete button
-    card.querySelector('.delete-tab')?.addEventListener('click', () => deleteSavedTab(tabId, isOpen, chromeTabId));
+    card.querySelector('.delete-tab')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      deleteSavedTab(tabId, isOpen, chromeTabId);
+    });
 
     // Remove tag buttons
     card.querySelectorAll('.tag-chip').forEach(chip => {
@@ -416,6 +416,7 @@ function renderSavedTabs(): void {
 
     // Add tag dropdown
     const addTagSelect = card.querySelector('.add-tag-select') as HTMLSelectElement | null;
+    addTagSelect?.addEventListener('click', (e) => e.stopPropagation());
     addTagSelect?.addEventListener('change', () => {
       const tagId = addTagSelect.value;
       if (tagId) {
