@@ -18,6 +18,16 @@ export function getContrastColor(hexColor: string): string {
   return luminance > 0.5 ? '#000000' : '#FFFFFF';
 }
 
+// Helper to check if a URL should be tracked (not a browser internal URL)
+function isTrackableUrl(url: string | undefined): boolean {
+  if (!url) return false;
+  return !url.startsWith('chrome://') &&
+         !url.startsWith('chrome-extension://') &&
+         !url.startsWith('about:') &&
+         !url.startsWith('edge://') &&
+         !url.startsWith('brave://');
+}
+
 // Generate statistics for all tags
 export async function getTagStats(): Promise<TagStats[]> {
   const [tags, associations, savedUrls, allTabs] = await Promise.all([
@@ -33,12 +43,12 @@ export async function getTagStats(): Promise<TagStats[]> {
   const openTabUrlsByTag = new Map<string, Set<string>>();
   for (const assoc of associations) {
     const tab = allTabs.find(t => t.id === assoc.tabId);
-    if (tab?.url && !tab.url.startsWith('chrome://') && !tab.url.startsWith('chrome-extension://')) {
+    if (isTrackableUrl(tab?.url)) {
       for (const tagId of assoc.tagIds) {
         if (!openTabUrlsByTag.has(tagId)) {
           openTabUrlsByTag.set(tagId, new Set());
         }
-        openTabUrlsByTag.get(tagId)!.add(tab.url);
+        openTabUrlsByTag.get(tagId)!.add(tab!.url!);
       }
     }
   }

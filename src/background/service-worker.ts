@@ -73,13 +73,23 @@ async function runCleanup(): Promise<void> {
 
 // ============ TAB LIFECYCLE EVENTS ============
 
+// Helper to check if a URL should be tracked (not a browser internal URL)
+function isTrackableUrl(url: string | undefined): boolean {
+  if (!url) return false;
+  return !url.startsWith('chrome://') &&
+         !url.startsWith('chrome-extension://') &&
+         !url.startsWith('about:') &&
+         !url.startsWith('edge://') &&
+         !url.startsWith('brave://');
+}
+
 // Helper to get all currently open URLs
 async function getOpenTabUrls(): Promise<Set<string>> {
   const tabs = await chrome.tabs.query({});
   const urls = new Set<string>();
   for (const tab of tabs) {
-    if (tab.url && !tab.url.startsWith('chrome://') && !tab.url.startsWith('chrome-extension://')) {
-      urls.add(tab.url);
+    if (isTrackableUrl(tab.url)) {
+      urls.add(tab.url!);
     }
   }
   return urls;
@@ -92,8 +102,8 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
     return;
   }
 
-  // Skip chrome:// URLs
-  if (tab.url.startsWith('chrome://') || tab.url.startsWith('chrome-extension://')) {
+  // Skip browser internal URLs
+  if (!isTrackableUrl(tab.url)) {
     return;
   }
 
@@ -134,9 +144,9 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
 chrome.tabs.onCreated.addListener(async (tab) => {
   if (!tab.id || !tab.windowId) return;
 
-  // Skip special chrome:// URLs
+  // Skip browser internal URLs
   const url = tab.pendingUrl || tab.url;
-  if (!url || url.startsWith('chrome://') || url.startsWith('chrome-extension://') || url === 'about:blank') {
+  if (!isTrackableUrl(url)) {
     return;
   }
 
@@ -148,12 +158,11 @@ chrome.tabs.onCreated.addListener(async (tab) => {
       const tagIds = [...parentAssociation.tagIds];
 
       // Set tags on the new tab
-      await setTabTags(tab.id, tagIds, tab.windowId, url);
+      await setTabTags(tab.id, tagIds, tab.windowId, url!);
 
       // Save the URL immediately with the inherited tags
-      const openUrls = await getOpenTabUrls();
       const { mergedTagIds } = await saveOrUpdateUrl(
-        url,
+        url!,
         tab.title || 'New Tab',
         tagIds,
         tab.favIconUrl
@@ -161,7 +170,7 @@ chrome.tabs.onCreated.addListener(async (tab) => {
 
       // If merged with existing URL's tags, update the tab
       if (mergedTagIds && mergedTagIds.length > tagIds.length) {
-        await setTabTags(tab.id, mergedTagIds, tab.windowId, url);
+        await setTabTags(tab.id, mergedTagIds, tab.windowId, url!);
       }
     }
   }
@@ -226,11 +235,11 @@ async function handleMessage(
       };
       // Get tab info to save the URL
       const tab = await chrome.tabs.get(tabId);
-      if (tab.url && !tab.url.startsWith('chrome://') && !tab.url.startsWith('chrome-extension://')) {
+      if (isTrackableUrl(tab.url)) {
         await setTabTags(tabId, tagIds, windowId, tab.url);
         // Save the URL immediately with the tags
         if (tagIds.length > 0) {
-          await saveOrUpdateUrl(tab.url, tab.title || 'Untitled', tagIds, tab.favIconUrl);
+          await saveOrUpdateUrl(tab.url!, tab.title || 'Untitled', tagIds, tab.favIconUrl);
         }
       } else {
         await setTabTags(tabId, tagIds, windowId);
@@ -247,11 +256,11 @@ async function handleMessage(
       await addTagToTab(tabId, tagId, windowId);
       // Get tab info to save the URL
       const tabForAdd = await chrome.tabs.get(tabId);
-      if (tabForAdd.url && !tabForAdd.url.startsWith('chrome://') && !tabForAdd.url.startsWith('chrome-extension://')) {
+      if (isTrackableUrl(tabForAdd.url)) {
         // Get all tags for this tab now
         const tabTags = await getTabTags(tabId);
         const allTagIds = tabTags.map(t => t.id);
-        await saveOrUpdateUrl(tabForAdd.url, tabForAdd.title || 'Untitled', allTagIds, tabForAdd.favIconUrl);
+        await saveOrUpdateUrl(tabForAdd.url!, tabForAdd.title || 'Untitled', allTagIds, tabForAdd.favIconUrl);
       }
       return { success: true };
     }
@@ -357,11 +366,11 @@ async function handleMessage(
         if (assoc.tagIds.length === 0) continue;
 
         const tab = allTabs.find(t => t.id === assoc.tabId);
-        if (tab && tab.url && !tab.url.startsWith('chrome://')) {
-          openUrlSet.add(tab.url);
+        if (tab && isTrackableUrl(tab.url)) {
+          openUrlSet.add(tab.url!);
           combinedTabs.push({
             id: `tab-${tab.id}`,
-            url: tab.url,
+            url: tab.url!,
             title: tab.title || 'Untitled',
             favicon: tab.favIconUrl,
             tagIds: assoc.tagIds,
