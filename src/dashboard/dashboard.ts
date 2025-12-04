@@ -319,9 +319,12 @@ function renderSavedTabs(): void {
     const stale = isStale(tab);
     const availableTags = allTags.filter(t => !tab.tagIds.includes(t.id));
 
+    const faviconUrl = tab.favicon || `https://www.google.com/s2/favicons?domain=${encodeURIComponent(new URL(tab.url).hostname)}&sz=32`;
+
     return `
       <div class="saved-tab-card ${stale ? 'stale' : ''} ${tab.isOpen ? 'is-open' : ''}" data-tab-id="${tab.id}" data-is-open="${tab.isOpen}" data-chrome-tab-id="${tab.tabId || ''}" data-window-id="${tab.windowId || ''}">
         <div class="saved-tab-header">
+          <img class="saved-tab-favicon" src="${faviconUrl}" alt="" onerror="this.style.display='none'">
           <div class="saved-tab-info">
             <div class="saved-tab-title">${escapeHtml(tab.title || 'Untitled')}</div>
             <div class="saved-tab-url">${escapeHtml(tab.url)}</div>
