@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TabIt</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <h1>TabIt</h1>
+      <button id="open-sidepanel" class="icon-btn" title="Open Side Panel">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+          <line x1="9" y1="3" x2="9" y2="21"></line>
+        </svg>
+      </button>
+    </header>
+
+    <section class="current-tab-section">
+      <div class="section-header">
+        <span class="section-title">Current Tab Tags</span>
+      </div>
+      <div id="current-tags" class="tags-container">
+        <span class="no-tags">No tags assigned</span>
+      </div>
+    </section>
+
+    <section class="add-tag-section">
+      <div class="section-header">
+        <span class="section-title">Add Tag</span>
+      </div>
+      <div id="available-tags" class="tags-container available">
+        <!-- Available tags will be rendered here -->
+      </div>
+      <div class="create-tag-form">
+        <input type="text" id="new-tag-input" placeholder="Create new tag..." maxlength="30">
+        <input type="color" id="new-tag-color" value="#3B82F6" title="Tag color">
+        <button id="create-tag-btn" class="btn btn-primary" disabled>+</button>
+      </div>
+    </section>
+
+    <section class="stats-section">
+      <div class="section-header">
+        <span class="section-title">Quick Stats</span>
+      </div>
+      <div id="tag-stats" class="stats-container">
+        <!-- Stats will be rendered here -->
+      </div>
+    </section>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
