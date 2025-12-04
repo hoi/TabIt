@@ -224,7 +224,17 @@ async function handleMessage(
         tagIds: string[];
         windowId: number;
       };
-      await setTabTags(tabId, tagIds, windowId);
+      // Get tab info to save the URL
+      const tab = await chrome.tabs.get(tabId);
+      if (tab.url && !tab.url.startsWith('chrome://') && !tab.url.startsWith('chrome-extension://')) {
+        await setTabTags(tabId, tagIds, windowId, tab.url);
+        // Save the URL immediately with the tags
+        if (tagIds.length > 0) {
+          await saveOrUpdateUrl(tab.url, tab.title || 'Untitled', tagIds, tab.favIconUrl);
+        }
+      } else {
+        await setTabTags(tabId, tagIds, windowId);
+      }
       return { success: true };
     }
 
@@ -235,6 +245,14 @@ async function handleMessage(
         windowId: number;
       };
       await addTagToTab(tabId, tagId, windowId);
+      // Get tab info to save the URL
+      const tabForAdd = await chrome.tabs.get(tabId);
+      if (tabForAdd.url && !tabForAdd.url.startsWith('chrome://') && !tabForAdd.url.startsWith('chrome-extension://')) {
+        // Get all tags for this tab now
+        const tabTags = await getTabTags(tabId);
+        const allTagIds = tabTags.map(t => t.id);
+        await saveOrUpdateUrl(tabForAdd.url, tabForAdd.title || 'Untitled', allTagIds, tabForAdd.favIconUrl);
+      }
       return { success: true };
     }
 

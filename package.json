@@ -1,6 +1,6 @@
 {
   "name": "tabit",
-  "version": "1.0.10",
+  "version": "1.0.11",
   "description": "Chrome extension for managing tabs through a tagging system",
   "scripts": {
     "build": "webpack --mode production",
