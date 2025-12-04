@@ -24,16 +24,17 @@ body {
   margin-bottom: 32px;
 }
 
+.header .logo {
+  width: 64px;
+  height: 64px;
+  margin-bottom: 8px;
+}
+
 .header h1 {
   font-size: 32px;
   font-weight: 700;
   color: #111827;
   margin-bottom: 4px;
-}
-
-.header .subtitle {
-  font-size: 14px;
-  color: #6b7280;
 }
 
 /* Tab Navigation */
