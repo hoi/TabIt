@@ -71,11 +71,10 @@ function formatTimeAgo(timestamp: number): string {
   return 'Just now';
 }
 
-// Check if URL is stale
+// Check if URL is stale (based on lastOpenedAt only)
 function isStale(tab: CombinedTabInfo): boolean {
   if (tab.isOpen) return false;
-  const lastActivity = Math.max(tab.lastOpenedAt || 0, tab.lastClosedAt || 0);
-  return Date.now() - lastActivity > STALE_THRESHOLD_MS;
+  return Date.now() - (tab.lastOpenedAt || 0) > STALE_THRESHOLD_MS;
 }
 
 // ============ TAB NAVIGATION ============

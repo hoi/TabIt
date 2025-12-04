@@ -125,18 +125,34 @@ export async function getTabTags(tabId: number): Promise<Tag[]> {
   return allTags.filter(t => association.tagIds.includes(t.id));
 }
 
-export async function setTabTags(tabId: number, tagIds: string[], windowId: number): Promise<void> {
+export async function setTabTags(tabId: number, tagIds: string[], windowId: number, currentUrl?: string): Promise<void> {
   const associations = await getAllTabAssociations();
   const index = associations.findIndex(a => a.tabId === tabId);
 
   if (index === -1) {
-    associations.push({ tabId, tagIds, windowId });
+    associations.push({ tabId, tagIds, windowId, currentUrl });
   } else {
     associations[index].tagIds = tagIds;
     associations[index].windowId = windowId;
+    if (currentUrl !== undefined) {
+      associations[index].currentUrl = currentUrl;
+    }
   }
 
   await chrome.storage.local.set({ tabAssociations: associations });
+}
+
+export async function updateTabCurrentUrl(tabId: number, currentUrl: string): Promise<string | undefined> {
+  const associations = await getAllTabAssociations();
+  const index = associations.findIndex(a => a.tabId === tabId);
+
+  if (index === -1) return undefined;
+
+  const oldUrl = associations[index].currentUrl;
+  associations[index].currentUrl = currentUrl;
+  await chrome.storage.local.set({ tabAssociations: associations });
+
+  return oldUrl;
 }
 
 export async function addTagToTab(tabId: number, tagId: string, windowId: number): Promise<void> {
@@ -216,30 +232,32 @@ export async function getSavedUrlsByTagId(tagId: string): Promise<SavedTabUrl[]>
   return urls.filter(u => u.tagIds.includes(tagId));
 }
 
-export async function saveTabUrl(
+// Save or update URL with tags
+// - If URL exists: merge tags, update title/favicon
+// - If URL doesn't exist: create new entry
+// Returns the merged tagIds if there was an existing entry
+export async function saveOrUpdateUrl(
   url: string,
   title: string,
   tagIds: string[],
   favicon?: string
-): Promise<SavedTabUrl> {
+): Promise<{ savedUrl: SavedTabUrl; mergedTagIds: string[] | null }> {
   const urls = await getAllSavedUrls();
-
-  // Check if URL already exists with same tags
   const existingIndex = urls.findIndex(u => u.url === url);
 
   if (existingIndex !== -1) {
-    // Update existing entry - merge tags
+    // URL exists - merge tags
     const existing = urls[existingIndex];
     const mergedTagIds = Array.from(new Set([...existing.tagIds, ...tagIds]));
     urls[existingIndex] = {
       ...existing,
       title,
       tagIds: mergedTagIds,
-      lastClosedAt: Date.now(),
-      favicon,
+      favicon: favicon || existing.favicon,
+      lastOpenedAt: Date.now(),
     };
     await chrome.storage.local.set({ savedUrls: urls });
-    return urls[existingIndex];
+    return { savedUrl: urls[existingIndex], mergedTagIds };
   }
 
   // Create new entry
@@ -249,14 +267,54 @@ export async function saveTabUrl(
     title,
     tagIds,
     favicon,
-    lastClosedAt: Date.now(),
-    lastOpenedAt: 0,
+    lastClosedAt: 0,
+    lastOpenedAt: Date.now(),
   };
 
   urls.push(newUrl);
   await chrome.storage.local.set({ savedUrls: urls });
 
-  return newUrl;
+  return { savedUrl: newUrl, mergedTagIds: null };
+}
+
+// Replace URL for a tab - remove old URL entry (if not open elsewhere), add new URL
+export async function replaceUrlForTab(
+  oldUrl: string | null,
+  newUrl: string,
+  title: string,
+  tagIds: string[],
+  openTabUrls: Set<string>,
+  favicon?: string
+): Promise<{ savedUrl: SavedTabUrl; mergedTagIds: string[] | null }> {
+  const urls = await getAllSavedUrls();
+
+  // Remove old URL if it exists and is not open in another tab
+  if (oldUrl && oldUrl !== newUrl && !openTabUrls.has(oldUrl)) {
+    const oldIndex = urls.findIndex(u => u.url === oldUrl);
+    if (oldIndex !== -1) {
+      urls.splice(oldIndex, 1);
+      await chrome.storage.local.set({ savedUrls: urls });
+    }
+  }
+
+  // Now save or update the new URL
+  return saveOrUpdateUrl(newUrl, title, tagIds, favicon);
+}
+
+// Legacy function for compatibility
+export async function saveTabUrl(
+  url: string,
+  title: string,
+  tagIds: string[],
+  favicon?: string
+): Promise<SavedTabUrl> {
+  const result = await saveOrUpdateUrl(url, title, tagIds, favicon);
+  return result.savedUrl;
+}
+
+export async function getSavedUrlByUrl(url: string): Promise<SavedTabUrl | undefined> {
+  const urls = await getAllSavedUrls();
+  return urls.find(u => u.url === url);
 }
 
 export async function updateSavedUrlLastOpened(urlId: string): Promise<void> {
@@ -283,9 +341,9 @@ export async function deleteStaleSavedUrls(thresholdMs: number): Promise<number>
   const urls = await getAllSavedUrls();
   const now = Date.now();
 
+  // Delete based on lastOpenedAt only
   const filtered = urls.filter(u => {
-    const lastActivity = Math.max(u.lastOpenedAt, u.lastClosedAt);
-    return now - lastActivity < thresholdMs;
+    return now - u.lastOpenedAt < thresholdMs;
   });
 
   const deletedCount = urls.length - filtered.length;

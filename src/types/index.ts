@@ -11,6 +11,7 @@ export interface TabTagAssociation {
   tabId: number;
   tagIds: string[];
   windowId: number;
+  currentUrl?: string;  // Track current URL for replacement on navigation
 }
 
 export interface SavedTabUrl {

@@ -21,17 +21,18 @@ import {
   removeTabAssociation,
   getAllTabAssociations,
   getTabsByTagId,
-  getCommonTagsForWindow,
   getSavedUrlsByTagId,
   saveTabUrl,
+  saveOrUpdateUrl,
+  replaceUrlForTab,
   updateSavedUrlLastOpened,
   deleteSavedUrl,
   deleteStaleSavedUrls,
-  removeSavedUrlByUrl,
   getAllSavedUrls,
   addTagToSavedUrl,
   removeTagFromSavedUrl,
   getSavedUrlById,
+  updateTabCurrentUrl,
 } from '../storage/storage';
 import { getTagStats } from '../utils/tag-utils';
 
@@ -72,8 +73,19 @@ async function runCleanup(): Promise<void> {
 
 // ============ TAB LIFECYCLE EVENTS ============
 
-// Proactively save URL when a tagged tab loads a page
-// This ensures URLs are persisted even if browser/window closes abruptly
+// Helper to get all currently open URLs
+async function getOpenTabUrls(): Promise<Set<string>> {
+  const tabs = await chrome.tabs.query({});
+  const urls = new Set<string>();
+  for (const tab of tabs) {
+    if (tab.url && !tab.url.startsWith('chrome://') && !tab.url.startsWith('chrome-extension://')) {
+      urls.add(tab.url);
+    }
+  }
+  return urls;
+}
+
+// Handle URL changes when a tagged tab navigates
 chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
   // Only act when the page has finished loading and we have URL + title
   if (changeInfo.status !== 'complete' || !tab.url || !tab.title) {
@@ -87,14 +99,34 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
 
   // Check if this tab has tags
   const association = await getTabAssociation(tabId);
-  if (association && association.tagIds.length > 0) {
-    // Proactively save/update the URL for this tagged tab
-    await saveTabUrl(
-      tab.url,
-      tab.title,
-      association.tagIds,
-      tab.favIconUrl
-    );
+  if (!association || association.tagIds.length === 0) {
+    return;
+  }
+
+  const oldUrl = association.currentUrl;
+  const newUrl = tab.url;
+
+  // Get all currently open URLs (excluding the old URL of this tab if it changed)
+  const openUrls = await getOpenTabUrls();
+
+  // Replace old URL with new URL in saved URLs
+  // - Removes old URL entry if not open in another tab
+  // - Merges tags if new URL already exists
+  const { mergedTagIds } = await replaceUrlForTab(
+    oldUrl || null,
+    newUrl,
+    tab.title,
+    association.tagIds,
+    openUrls,
+    tab.favIconUrl
+  );
+
+  // Update the tab's current URL tracking
+  await updateTabCurrentUrl(tabId, newUrl);
+
+  // If there were merged tags, update the tab's tags too
+  if (mergedTagIds && mergedTagIds.length > association.tagIds.length) {
+    await setTabTags(tabId, mergedTagIds, tab.windowId!, newUrl);
   }
 });
 
@@ -103,30 +135,41 @@ chrome.tabs.onCreated.addListener(async (tab) => {
   if (!tab.id || !tab.windowId) return;
 
   // Skip special chrome:// URLs
-  if (tab.pendingUrl?.startsWith('chrome://') || tab.url?.startsWith('chrome://')) {
+  const url = tab.pendingUrl || tab.url;
+  if (!url || url.startsWith('chrome://') || url.startsWith('chrome-extension://') || url === 'about:blank') {
     return;
   }
 
-  let tagIds: string[] = [];
-
+  // Only inherit tags if opened from a parent tab
   if (tab.openerTabId) {
-    // Tab opened from a parent tab - inherit parent's tags
     const parentAssociation = await getTabAssociation(tab.openerTabId);
-    if (parentAssociation) {
-      tagIds = [...parentAssociation.tagIds];
-    }
-  } else {
-    // Tab opened via "New Tab" - get common tags from window
-    tagIds = await getCommonTagsForWindow(tab.windowId, tab.id);
-  }
+    if (parentAssociation && parentAssociation.tagIds.length > 0) {
+      // Inherit parent's tags
+      const tagIds = [...parentAssociation.tagIds];
 
-  if (tagIds.length > 0) {
-    await setTabTags(tab.id, tagIds, tab.windowId);
+      // Set tags on the new tab
+      await setTabTags(tab.id, tagIds, tab.windowId, url);
+
+      // Save the URL immediately with the inherited tags
+      const openUrls = await getOpenTabUrls();
+      const { mergedTagIds } = await saveOrUpdateUrl(
+        url,
+        tab.title || 'New Tab',
+        tagIds,
+        tab.favIconUrl
+      );
+
+      // If merged with existing URL's tags, update the tab
+      if (mergedTagIds && mergedTagIds.length > tagIds.length) {
+        await setTabTags(tab.id, mergedTagIds, tab.windowId, url);
+      }
+    }
   }
+  // If opened via "New Tab" button (no openerTabId), don't auto-assign tags
 });
 
 // Handle tab closure - just clean up the association
-// URL is already saved proactively via onUpdated
+// URL is already saved, so nothing else needed
 chrome.tabs.onRemoved.addListener(async (tabId) => {
   await removeTabAssociation(tabId);
 });
