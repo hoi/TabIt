@@ -197,8 +197,8 @@ newTagInput.addEventListener('keydown', (e) => {
 
 createTagBtn.addEventListener('click', createNewTag);
 
-openSidePanelBtn.addEventListener('click', async () => {
-  await sendMessage({ type: 'OPEN_SIDE_PANEL' });
+openSidePanelBtn.addEventListener('click', () => {
+  chrome.tabs.create({ url: chrome.runtime.getURL('dashboard.html') });
   window.close();
 });
 

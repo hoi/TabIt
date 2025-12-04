@@ -7,6 +7,7 @@ module.exports = {
     'service-worker': './src/background/service-worker.ts',
     'popup': './src/popup/popup.ts',
     'sidepanel': './src/sidepanel/sidepanel.ts',
+    'dashboard': './src/dashboard/dashboard.ts',
   },
   output: {
     path: path.resolve(__dirname, 'dist'),
@@ -38,6 +39,7 @@ module.exports = {
         { from: 'manifest.json', to: 'manifest.json' },
         { from: 'src/popup/popup.html', to: 'popup.html' },
         { from: 'src/sidepanel/sidepanel.html', to: 'sidepanel.html' },
+        { from: 'src/dashboard/dashboard.html', to: 'dashboard.html' },
         {
           from: 'src/icons',
           to: 'icons',
