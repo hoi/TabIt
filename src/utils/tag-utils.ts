@@ -20,21 +20,50 @@ export function getContrastColor(hexColor: string): string {
 
 // Generate statistics for all tags
 export async function getTagStats(): Promise<TagStats[]> {
-  const [tags, associations, savedUrls] = await Promise.all([
+  const [tags, associations, savedUrls, allTabs] = await Promise.all([
     getAllTags(),
     getAllTabAssociations(),
     getAllSavedUrls(),
+    chrome.tabs.query({}),
   ]);
 
   const now = Date.now();
 
+  // Build a map of open tab URLs by tag
+  const openTabUrlsByTag = new Map<string, Set<string>>();
+  for (const assoc of associations) {
+    const tab = allTabs.find(t => t.id === assoc.tabId);
+    if (tab?.url && !tab.url.startsWith('chrome://') && !tab.url.startsWith('chrome-extension://')) {
+      for (const tagId of assoc.tagIds) {
+        if (!openTabUrlsByTag.has(tagId)) {
+          openTabUrlsByTag.set(tagId, new Set());
+        }
+        openTabUrlsByTag.get(tagId)!.add(tab.url);
+      }
+    }
+  }
+
   return tags.map(tag => {
-    const openTabCount = associations.filter(a => a.tagIds.includes(tag.id)).length;
+    const openTabUrls = openTabUrlsByTag.get(tag.id) || new Set<string>();
+    const openTabCount = openTabUrls.size;
 
-    const tagUrls = savedUrls.filter(u => u.tagIds.includes(tag.id));
-    const savedUrlCount = tagUrls.length;
+    // Get saved URLs for this tag
+    const tagSavedUrls = savedUrls.filter(u => u.tagIds.includes(tag.id));
 
-    const staleUrlCount = tagUrls.filter(u => {
+    // Count all unique URLs (saved URLs + open tab URLs that might not be saved yet)
+    const allUrlsForTag = new Set<string>();
+    for (const saved of tagSavedUrls) {
+      allUrlsForTag.add(saved.url);
+    }
+    for (const url of openTabUrls) {
+      allUrlsForTag.add(url);
+    }
+    const savedUrlCount = allUrlsForTag.size;
+
+    // Stale count only applies to saved URLs that are NOT currently open
+    const staleUrlCount = tagSavedUrls.filter(u => {
+      // Skip if currently open
+      if (openTabUrls.has(u.url)) return false;
       // Use lastOpenedAt if available and non-zero, otherwise fall back to lastClosedAt
       const lastActivity = (u.lastOpenedAt && u.lastOpenedAt > 0)
         ? u.lastOpenedAt
