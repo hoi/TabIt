@@ -131,6 +131,13 @@ function renderTags(): void {
             <span class="tag-name">${escapeHtml(tag.name)}</span>
           </div>
           <div class="tag-actions">
+            <button class="btn-icon open-tabs" title="Open all in new window" ${stat.savedUrlCount === 0 ? 'disabled' : ''}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                <polyline points="15 3 21 3 21 9"></polyline>
+                <line x1="10" y1="14" x2="21" y2="3"></line>
+              </svg>
+            </button>
             <button class="btn-icon edit-tag" title="Edit">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
@@ -146,25 +153,14 @@ function renderTags(): void {
           </div>
         </div>
         <div class="tag-stats">
-          <span class="stat">
-            <span class="stat-value open">${stat.openTabCount}</span> open tabs
-          </span>
-          <span class="stat">
-            <span class="stat-value saved">${stat.savedUrlCount}</span> saved URLs
-          </span>
+          <a href="#" class="stat saved-tabs-link" data-tag-id="${tag.id}">
+            <span class="stat-value saved">${stat.savedUrlCount}</span> saved tab${stat.savedUrlCount !== 1 ? 's' : ''}
+          </a>
           ${stat.staleUrlCount > 0 ? `
             <span class="stat">
               <span class="stat-value stale">${stat.staleUrlCount}</span> stale
             </span>
           ` : ''}
-        </div>
-        <div class="tag-card-actions">
-          <button class="btn btn-sm btn-secondary close-tabs" ${stat.openTabCount === 0 ? 'disabled' : ''}>
-            Close ${stat.openTabCount} Tab${stat.openTabCount !== 1 ? 's' : ''}
-          </button>
-          <button class="btn btn-sm btn-primary open-tabs" ${stat.savedUrlCount === 0 ? 'disabled' : ''}>
-            Open ${stat.savedUrlCount} Saved
-          </button>
         </div>
       </div>
     `;
@@ -176,9 +172,26 @@ function renderTags(): void {
 
     card.querySelector('.edit-tag')?.addEventListener('click', () => openEditModal(tagId));
     card.querySelector('.delete-tag')?.addEventListener('click', () => openDeleteModal(tagId));
-    card.querySelector('.close-tabs')?.addEventListener('click', () => closeTabsByTag(tagId));
     card.querySelector('.open-tabs')?.addEventListener('click', () => openTabsByTag(tagId));
+    card.querySelector('.saved-tabs-link')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      navigateToSavedTabsWithFilter(tagId);
+    });
   });
+}
+
+function navigateToSavedTabsWithFilter(tagId: string): void {
+  // Switch to Saved Tabs tab
+  tabBtns.forEach(b => b.classList.remove('active'));
+  const savedTabBtn = document.querySelector('.tab-btn[data-tab="saved"]') as HTMLButtonElement;
+  savedTabBtn?.classList.add('active');
+
+  tagsTab.classList.remove('active');
+  savedTab.classList.add('active');
+
+  // Set the filter and load
+  filterTagSelect.value = tagId;
+  loadSavedTabs();
 }
 
 async function createTag(): Promise<void> {
@@ -190,11 +203,6 @@ async function createTag(): Promise<void> {
   await sendMessage({ type: 'CREATE_TAG', payload: { name, color } });
   newTagNameInput.value = '';
   createTagBtn.disabled = true;
-  await loadTags();
-}
-
-async function closeTabsByTag(tagId: string): Promise<void> {
-  await sendMessage({ type: 'CLOSE_TABS_BY_TAG', payload: { tagId } });
   await loadTags();
 }
 

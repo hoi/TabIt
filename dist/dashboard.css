@@ -246,10 +246,6 @@ body {
   font-size: 15px;
 }
 
-.tag-stats .stat-value.open {
-  color: #22c55e;
-}
-
 .tag-stats .stat-value.saved {
   color: #3b82f6;
 }
@@ -258,13 +254,16 @@ body {
   color: #f59e0b;
 }
 
-.tag-card-actions {
-  display: flex;
-  gap: 12px;
+.tag-stats .saved-tabs-link {
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
+  transition: opacity 0.2s;
 }
 
-.tag-card-actions .btn {
-  flex: 1;
+.tag-stats .saved-tabs-link:hover {
+  opacity: 0.8;
+  text-decoration: underline;
 }
 
 /* Filter Section */
