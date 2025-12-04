@@ -284,8 +284,10 @@ async function handleMessage(
     }
 
     case 'OPEN_SIDE_PANEL': {
-      if (sender.tab?.windowId) {
-        await chrome.sidePanel.open({ windowId: sender.tab.windowId });
+      // Get the current window since popup doesn't have sender.tab
+      const window = await chrome.windows.getCurrent();
+      if (window.id) {
+        await chrome.sidePanel.open({ windowId: window.id });
       }
       return { success: true };
     }
