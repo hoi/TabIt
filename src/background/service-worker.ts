@@ -3,6 +3,7 @@ import {
   Tag,
   TagStats,
   SavedTabUrl,
+  CombinedTabInfo,
   CLEANUP_ALARM_NAME,
   DELETE_THRESHOLD_MS,
 } from '../types';
@@ -18,6 +19,7 @@ import {
   removeTagFromTab,
   getTabAssociation,
   removeTabAssociation,
+  getAllTabAssociations,
   getTabsByTagId,
   getCommonTagsForWindow,
   getSavedUrlsByTagId,
@@ -27,6 +29,9 @@ import {
   deleteStaleSavedUrls,
   removeSavedUrlByUrl,
   getAllSavedUrls,
+  addTagToSavedUrl,
+  removeTagFromSavedUrl,
+  getSavedUrlById,
 } from '../storage/storage';
 import { getTagStats } from '../utils/tag-utils';
 
@@ -272,6 +277,97 @@ async function handleMessage(
       if (window.id) {
         await chrome.sidePanel.open({ windowId: window.id });
       }
+      return { success: true };
+    }
+
+    case 'GET_ALL_TAGGED_TABS': {
+      // Get all open tabs with their associations
+      const [allTabs, associations, savedUrls] = await Promise.all([
+        chrome.tabs.query({}),
+        getAllTabAssociations(),
+        getAllSavedUrls(),
+      ]);
+
+      const combinedTabs: CombinedTabInfo[] = [];
+      const openUrlSet = new Set<string>();
+
+      // First, add all open tabs that have tags
+      for (const assoc of associations) {
+        if (assoc.tagIds.length === 0) continue;
+
+        const tab = allTabs.find(t => t.id === assoc.tabId);
+        if (tab && tab.url && !tab.url.startsWith('chrome://')) {
+          openUrlSet.add(tab.url);
+          combinedTabs.push({
+            id: `tab-${tab.id}`,
+            url: tab.url,
+            title: tab.title || 'Untitled',
+            favicon: tab.favIconUrl,
+            tagIds: assoc.tagIds,
+            isOpen: true,
+            tabId: tab.id,
+            windowId: tab.windowId,
+          });
+        }
+      }
+
+      // Then, add saved URLs that are NOT currently open
+      for (const saved of savedUrls) {
+        if (saved.tagIds.length === 0) continue;
+        if (openUrlSet.has(saved.url)) continue; // Skip if already open
+
+        combinedTabs.push({
+          id: saved.id,
+          url: saved.url,
+          title: saved.title,
+          favicon: saved.favicon,
+          tagIds: saved.tagIds,
+          isOpen: false,
+          lastClosedAt: saved.lastClosedAt,
+          lastOpenedAt: saved.lastOpenedAt,
+        });
+      }
+
+      return combinedTabs;
+    }
+
+    case 'ADD_TAG_TO_SAVED_URL': {
+      const { urlId, tagId } = message.payload as { urlId: string; tagId: string };
+      return addTagToSavedUrl(urlId, tagId);
+    }
+
+    case 'REMOVE_TAG_FROM_SAVED_URL': {
+      const { urlId, tagId } = message.payload as { urlId: string; tagId: string };
+      return removeTagFromSavedUrl(urlId, tagId);
+    }
+
+    case 'OPEN_SAVED_URL': {
+      const { urlId } = message.payload as { urlId: string };
+      const savedUrl = await getSavedUrlById(urlId);
+
+      if (!savedUrl) {
+        return { error: 'URL not found' };
+      }
+
+      // Create new tab with the URL
+      const newTab = await chrome.tabs.create({ url: savedUrl.url });
+
+      if (newTab.id && newTab.windowId) {
+        // Assign the tags to the new tab
+        await setTabTags(newTab.id, savedUrl.tagIds, newTab.windowId);
+        await updateSavedUrlLastOpened(urlId);
+      }
+
+      return { success: true, tabId: newTab.id };
+    }
+
+    case 'FOCUS_TAB': {
+      const { tabId, windowId } = message.payload as { tabId: number; windowId: number };
+
+      // Focus the window first, then the tab
+      await chrome.windows.update(windowId, { focused: true });
+      await chrome.tabs.update(tabId, { active: true });
+
       return { success: true };
     }
 

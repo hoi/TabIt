@@ -1,5 +1,5 @@
 import './dashboard.css';
-import { Tag, TagStats, SavedTabUrl, Message, STALE_THRESHOLD_MS } from '../types';
+import { Tag, TagStats, CombinedTabInfo, Message, STALE_THRESHOLD_MS } from '../types';
 
 // DOM Elements
 const tabBtns = document.querySelectorAll('.tab-btn') as NodeListOf<HTMLButtonElement>;
@@ -10,7 +10,8 @@ const newTagColorInput = document.getElementById('new-tag-color') as HTMLInputEl
 const createTagBtn = document.getElementById('create-tag-btn') as HTMLButtonElement;
 const tagsList = document.getElementById('tags-list') as HTMLDivElement;
 const filterTagSelect = document.getElementById('filter-tag') as HTMLSelectElement;
-const savedUrlsList = document.getElementById('saved-urls-list') as HTMLDivElement;
+const showOpenTabsCheckbox = document.getElementById('show-open-tabs') as HTMLInputElement;
+const savedTabsList = document.getElementById('saved-tabs-list') as HTMLDivElement;
 
 // Modals
 const editModal = document.getElementById('edit-modal') as HTMLDivElement;
@@ -27,7 +28,7 @@ const confirmDeleteBtn = document.getElementById('confirm-delete') as HTMLButton
 // State
 let allTags: Tag[] = [];
 let tagStats: TagStats[] = [];
-let savedUrls: SavedTabUrl[] = [];
+let combinedTabs: CombinedTabInfo[] = [];
 let editingTagId: string | null = null;
 let deletingTagId: string | null = null;
 
@@ -71,8 +72,9 @@ function formatTimeAgo(timestamp: number): string {
 }
 
 // Check if URL is stale
-function isStale(url: SavedTabUrl): boolean {
-  const lastActivity = Math.max(url.lastOpenedAt, url.lastClosedAt);
+function isStale(tab: CombinedTabInfo): boolean {
+  if (tab.isOpen) return false;
+  const lastActivity = Math.max(tab.lastOpenedAt || 0, tab.lastClosedAt || 0);
   return Date.now() - lastActivity > STALE_THRESHOLD_MS;
 }
 
@@ -90,7 +92,7 @@ tabBtns.forEach(btn => {
     } else {
       tagsTab.classList.remove('active');
       savedTab.classList.add('active');
-      loadSavedUrls();
+      loadSavedTabs();
     }
   });
 });
@@ -268,21 +270,11 @@ cancelDeleteBtn.addEventListener('click', closeDeleteModal);
 confirmDeleteBtn.addEventListener('click', confirmDelete);
 deleteModal.querySelector('.modal-overlay')?.addEventListener('click', closeDeleteModal);
 
-// ============ SAVED URLS TAB ============
+// ============ SAVED TABS TAB ============
 
-async function loadSavedUrls(): Promise<void> {
-  const filterTagId = filterTagSelect.value;
-
-  if (filterTagId) {
-    savedUrls = await sendMessage<SavedTabUrl[]>({
-      type: 'GET_SAVED_URLS',
-      payload: { tagId: filterTagId },
-    });
-  } else {
-    savedUrls = await sendMessage<SavedTabUrl[]>({ type: 'GET_SAVED_URLS' });
-  }
-
-  renderSavedUrls();
+async function loadSavedTabs(): Promise<void> {
+  combinedTabs = await sendMessage<CombinedTabInfo[]>({ type: 'GET_ALL_TAGGED_TABS' });
+  renderSavedTabs();
 }
 
 function updateFilterDropdown(): void {
@@ -294,64 +286,175 @@ function updateFilterDropdown(): void {
   filterTagSelect.value = currentValue;
 }
 
-function renderSavedUrls(): void {
-  if (savedUrls.length === 0) {
-    savedUrlsList.innerHTML = `
+function renderSavedTabs(): void {
+  const filterTagId = filterTagSelect.value;
+  const showOpen = showOpenTabsCheckbox.checked;
+
+  let filteredTabs = combinedTabs;
+
+  // Filter by tag
+  if (filterTagId) {
+    filteredTabs = filteredTabs.filter(tab => tab.tagIds.includes(filterTagId));
+  }
+
+  // Filter out open tabs if checkbox unchecked
+  if (!showOpen) {
+    filteredTabs = filteredTabs.filter(tab => !tab.isOpen);
+  }
+
+  if (filteredTabs.length === 0) {
+    savedTabsList.innerHTML = `
       <div class="empty-state">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
         </svg>
-        <p>No saved URLs yet. Close some tagged tabs to save them.</p>
+        <p>No saved tabs yet. Tag some tabs to see them here.</p>
       </div>
     `;
     return;
   }
 
-  savedUrlsList.innerHTML = savedUrls.map(url => {
-    const urlTags = allTags.filter(t => url.tagIds.includes(t.id));
-    const stale = isStale(url);
-    const lastActivity = Math.max(url.lastOpenedAt, url.lastClosedAt);
+  savedTabsList.innerHTML = filteredTabs.map(tab => {
+    const tabTags = allTags.filter(t => tab.tagIds.includes(t.id));
+    const stale = isStale(tab);
+    const availableTags = allTags.filter(t => !tab.tagIds.includes(t.id));
 
     return `
-      <div class="saved-url-card ${stale ? 'stale' : ''}" data-url-id="${url.id}">
-        <div class="saved-url-info">
-          <div class="saved-url-title">${escapeHtml(url.title || 'Untitled')}</div>
-          <div class="saved-url-url">${escapeHtml(url.url)}</div>
-          <div class="saved-url-meta">
-            <span>${formatTimeAgo(lastActivity)}</span>
-            ${stale ? '<span class="stale-badge">Stale</span>' : ''}
+      <div class="saved-tab-card ${stale ? 'stale' : ''} ${tab.isOpen ? 'is-open' : ''}" data-tab-id="${tab.id}" data-is-open="${tab.isOpen}" data-chrome-tab-id="${tab.tabId || ''}" data-window-id="${tab.windowId || ''}">
+        <div class="saved-tab-header">
+          <div class="saved-tab-info">
+            <div class="saved-tab-title">${escapeHtml(tab.title || 'Untitled')}</div>
+            <div class="saved-tab-url">${escapeHtml(tab.url)}</div>
+            <div class="saved-tab-meta">
+              ${tab.isOpen ? '<span class="open-badge">Open</span>' : ''}
+              ${stale ? '<span class="stale-badge">Stale</span>' : ''}
+              ${!tab.isOpen && tab.lastClosedAt ? `<span>Closed ${formatTimeAgo(tab.lastClosedAt)}</span>` : ''}
+            </div>
+          </div>
+          <div class="saved-tab-actions">
+            ${tab.isOpen ? `
+              <button class="btn-icon focus-tab" title="Go to tab">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+              </button>
+            ` : `
+              <button class="btn-icon open-tab" title="Open in new tab">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                  <polyline points="15 3 21 3 21 9"></polyline>
+                  <line x1="10" y1="14" x2="21" y2="3"></line>
+                </svg>
+              </button>
+            `}
+            <button class="btn-icon danger delete-tab" title="Delete">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+              </svg>
+            </button>
           </div>
         </div>
-        <div class="saved-url-tags">
-          ${urlTags.map(tag => `
-            <span class="mini-tag" style="background-color: ${tag.color}; color: ${getContrastColor(tag.color)}">
+        <div class="saved-tab-tags">
+          ${tabTags.map(tag => `
+            <span class="tag-chip" style="background-color: ${tag.color}; color: ${getContrastColor(tag.color)}" data-tag-id="${tag.id}">
               ${escapeHtml(tag.name)}
+              <button class="remove-tag" title="Remove tag">×</button>
             </span>
           `).join('')}
+          ${availableTags.length > 0 ? `
+            <select class="add-tag-select">
+              <option value="">+ Add tag</option>
+              ${availableTags.map(tag => `<option value="${tag.id}">${escapeHtml(tag.name)}</option>`).join('')}
+            </select>
+          ` : ''}
         </div>
-        <button class="btn-icon danger delete-url" title="Delete">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
-          </svg>
-        </button>
       </div>
     `;
   }).join('');
 
   // Add event listeners
-  savedUrlsList.querySelectorAll('.saved-url-card').forEach(card => {
-    const urlId = (card as HTMLElement).dataset.urlId!;
-    card.querySelector('.delete-url')?.addEventListener('click', () => deleteSavedUrl(urlId));
+  savedTabsList.querySelectorAll('.saved-tab-card').forEach(card => {
+    const tabId = (card as HTMLElement).dataset.tabId!;
+    const isOpen = (card as HTMLElement).dataset.isOpen === 'true';
+    const chromeTabId = parseInt((card as HTMLElement).dataset.chromeTabId || '0');
+    const windowId = parseInt((card as HTMLElement).dataset.windowId || '0');
+
+    // Focus/Open button
+    if (isOpen) {
+      card.querySelector('.focus-tab')?.addEventListener('click', () => focusTab(chromeTabId, windowId));
+    } else {
+      card.querySelector('.open-tab')?.addEventListener('click', () => openSavedTab(tabId));
+    }
+
+    // Delete button
+    card.querySelector('.delete-tab')?.addEventListener('click', () => deleteSavedTab(tabId, isOpen, chromeTabId));
+
+    // Remove tag buttons
+    card.querySelectorAll('.tag-chip').forEach(chip => {
+      const tagId = (chip as HTMLElement).dataset.tagId!;
+      chip.querySelector('.remove-tag')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        removeTagFromTab(tabId, tagId, isOpen, chromeTabId, windowId);
+      });
+    });
+
+    // Add tag dropdown
+    const addTagSelect = card.querySelector('.add-tag-select') as HTMLSelectElement | null;
+    addTagSelect?.addEventListener('change', () => {
+      const tagId = addTagSelect.value;
+      if (tagId) {
+        addTagToTab(tabId, tagId, isOpen, chromeTabId, windowId);
+        addTagSelect.value = '';
+      }
+    });
   });
 }
 
-async function deleteSavedUrl(urlId: string): Promise<void> {
-  await sendMessage({ type: 'DELETE_SAVED_URL', payload: { urlId } });
-  await loadSavedUrls();
+async function focusTab(tabId: number, windowId: number): Promise<void> {
+  await sendMessage({ type: 'FOCUS_TAB', payload: { tabId, windowId } });
 }
 
-filterTagSelect.addEventListener('change', loadSavedUrls);
+async function openSavedTab(urlId: string): Promise<void> {
+  await sendMessage({ type: 'OPEN_SAVED_URL', payload: { urlId } });
+  await loadSavedTabs();
+}
+
+async function deleteSavedTab(tabId: string, isOpen: boolean, chromeTabId: number): Promise<void> {
+  if (isOpen) {
+    // Close the tab and it will be saved automatically
+    await chrome.tabs.remove(chromeTabId);
+  } else {
+    // Delete from saved URLs
+    await sendMessage({ type: 'DELETE_SAVED_URL', payload: { urlId: tabId } });
+  }
+  await loadSavedTabs();
+  await loadTags(); // Update stats
+}
+
+async function removeTagFromTab(tabId: string, tagId: string, isOpen: boolean, chromeTabId: number, windowId: number): Promise<void> {
+  if (isOpen) {
+    await sendMessage({ type: 'REMOVE_TAG_FROM_TAB', payload: { tabId: chromeTabId, tagId } });
+  } else {
+    await sendMessage({ type: 'REMOVE_TAG_FROM_SAVED_URL', payload: { urlId: tabId, tagId } });
+  }
+  await loadSavedTabs();
+  await loadTags();
+}
+
+async function addTagToTab(tabId: string, tagId: string, isOpen: boolean, chromeTabId: number, windowId: number): Promise<void> {
+  if (isOpen) {
+    await sendMessage({ type: 'ADD_TAG_TO_TAB', payload: { tabId: chromeTabId, tagId, windowId } });
+  } else {
+    await sendMessage({ type: 'ADD_TAG_TO_SAVED_URL', payload: { urlId: tabId, tagId } });
+  }
+  await loadSavedTabs();
+  await loadTags();
+}
+
+filterTagSelect.addEventListener('change', renderSavedTabs);
+showOpenTabsCheckbox.addEventListener('change', renderSavedTabs);
 
 // ============ CREATE TAG ============
 
@@ -376,9 +479,9 @@ loadTags();
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     loadTags();
-    // Also refresh saved URLs if that tab is active
+    // Also refresh saved tabs if that tab is active
     if (savedTab.classList.contains('active')) {
-      loadSavedUrls();
+      loadSavedTabs();
     }
   }
 });

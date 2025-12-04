@@ -309,6 +309,37 @@ export async function removeSavedUrlByUrl(url: string): Promise<SavedTabUrl | un
   return removed;
 }
 
+export async function addTagToSavedUrl(urlId: string, tagId: string): Promise<boolean> {
+  const urls = await getAllSavedUrls();
+  const index = urls.findIndex(u => u.id === urlId);
+
+  if (index === -1) return false;
+
+  if (!urls[index].tagIds.includes(tagId)) {
+    urls[index].tagIds.push(tagId);
+    await chrome.storage.local.set({ savedUrls: urls });
+  }
+
+  return true;
+}
+
+export async function removeTagFromSavedUrl(urlId: string, tagId: string): Promise<boolean> {
+  const urls = await getAllSavedUrls();
+  const index = urls.findIndex(u => u.id === urlId);
+
+  if (index === -1) return false;
+
+  urls[index].tagIds = urls[index].tagIds.filter(id => id !== tagId);
+  await chrome.storage.local.set({ savedUrls: urls });
+
+  return true;
+}
+
+export async function getSavedUrlById(urlId: string): Promise<SavedTabUrl | undefined> {
+  const urls = await getAllSavedUrls();
+  return urls.find(u => u.id === urlId);
+}
+
 // ============ INITIALIZATION ============
 
 export { initStorage };

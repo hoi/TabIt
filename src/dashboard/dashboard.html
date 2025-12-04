@@ -16,7 +16,7 @@
     <!-- Tab Navigation -->
     <nav class="tabs-nav">
       <button class="tab-btn active" data-tab="tags">Tags</button>
-      <button class="tab-btn" data-tab="saved">Saved URLs</button>
+      <button class="tab-btn" data-tab="saved">Saved Tabs</button>
     </nav>
 
     <!-- Tags Tab -->
@@ -34,16 +34,20 @@
       </div>
     </section>
 
-    <!-- Saved URLs Tab -->
+    <!-- Saved Tabs Tab -->
     <section id="saved-tab" class="tab-content">
       <div class="filter-section">
         <label for="filter-tag">Filter by tag:</label>
         <select id="filter-tag">
           <option value="">All Tags</option>
         </select>
+        <label class="checkbox-label">
+          <input type="checkbox" id="show-open-tabs" checked>
+          Show open tabs
+        </label>
       </div>
-      <div id="saved-urls-list" class="saved-urls-list">
-        <!-- Saved URLs will be rendered here -->
+      <div id="saved-tabs-list" class="saved-tabs-list">
+        <!-- Saved tabs will be rendered here -->
       </div>
     </section>
   </div>

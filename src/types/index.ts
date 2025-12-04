@@ -29,6 +29,20 @@ export interface StorageSchema {
   savedUrls: SavedTabUrl[];
 }
 
+// Combined view of a tab (open or saved)
+export interface CombinedTabInfo {
+  id: string;  // savedUrl.id or `tab-${tabId}`
+  url: string;
+  title: string;
+  favicon?: string;
+  tagIds: string[];
+  isOpen: boolean;
+  tabId?: number;  // Only if currently open
+  windowId?: number;  // Only if currently open
+  lastClosedAt?: number;
+  lastOpenedAt?: number;
+}
+
 // Message types for communication between components
 export type MessageType =
   | 'GET_TAGS'
@@ -44,7 +58,12 @@ export type MessageType =
   | 'OPEN_TABS_BY_TAG'
   | 'GET_SAVED_URLS'
   | 'DELETE_SAVED_URL'
-  | 'OPEN_SIDE_PANEL';
+  | 'OPEN_SIDE_PANEL'
+  | 'GET_ALL_TAGGED_TABS'
+  | 'ADD_TAG_TO_SAVED_URL'
+  | 'REMOVE_TAG_FROM_SAVED_URL'
+  | 'OPEN_SAVED_URL'
+  | 'FOCUS_TAB';
 
 export interface Message {
   type: MessageType;
