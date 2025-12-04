@@ -35,8 +35,11 @@ export async function getTagStats(): Promise<TagStats[]> {
     const savedUrlCount = tagUrls.length;
 
     const staleUrlCount = tagUrls.filter(u => {
-      // Staleness is based on lastOpenedAt only
-      return now - u.lastOpenedAt > STALE_THRESHOLD_MS;
+      // Use lastOpenedAt if available and non-zero, otherwise fall back to lastClosedAt
+      const lastActivity = (u.lastOpenedAt && u.lastOpenedAt > 0)
+        ? u.lastOpenedAt
+        : (u.lastClosedAt || now);
+      return now - lastActivity > STALE_THRESHOLD_MS;
     }).length;
 
     return {
@@ -56,9 +59,13 @@ export async function getTagStatsById(tagId: string): Promise<TagStats | null> {
   return stats.find(s => s.tagId === tagId) || null;
 }
 
-// Check if a saved URL is stale (based on lastOpenedAt only)
-export function isUrlStale(lastOpenedAt: number): boolean {
-  return Date.now() - lastOpenedAt > STALE_THRESHOLD_MS;
+// Check if a saved URL is stale (based on lastOpenedAt, with fallback to lastClosedAt)
+export function isUrlStale(lastOpenedAt: number, lastClosedAt: number): boolean {
+  const now = Date.now();
+  const lastActivity = (lastOpenedAt && lastOpenedAt > 0)
+    ? lastOpenedAt
+    : (lastClosedAt || now);
+  return now - lastActivity > STALE_THRESHOLD_MS;
 }
 
 // Format time ago string

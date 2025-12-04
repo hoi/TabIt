@@ -341,9 +341,12 @@ export async function deleteStaleSavedUrls(thresholdMs: number): Promise<number>
   const urls = await getAllSavedUrls();
   const now = Date.now();
 
-  // Delete based on lastOpenedAt only
+  // Delete based on lastOpenedAt, with fallback to lastClosedAt
   const filtered = urls.filter(u => {
-    return now - u.lastOpenedAt < thresholdMs;
+    const lastActivity = (u.lastOpenedAt && u.lastOpenedAt > 0)
+      ? u.lastOpenedAt
+      : (u.lastClosedAt || now);
+    return now - lastActivity < thresholdMs;
   });
 
   const deletedCount = urls.length - filtered.length;
