@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "TabIt",
+  "version": "1.0.0",
+  "description": "Manage your tabs with a powerful tagging system",
+  "permissions": [
+    "tabs",
+    "storage",
+    "alarms",
+    "sidePanel"
+  ],
+  "background": {
+    "service_worker": "service-worker.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "TabIt - Tag Manager"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  }
+}
