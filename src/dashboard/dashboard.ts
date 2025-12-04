@@ -369,4 +369,16 @@ createTagBtn.addEventListener('click', createTag);
 
 // ============ INITIALIZE ============
 
+// Load data on page load
 loadTags();
+
+// Refresh data when page becomes visible (e.g., switching back to this tab)
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    loadTags();
+    // Also refresh saved URLs if that tab is active
+    if (savedTab.classList.contains('active')) {
+      loadSavedUrls();
+    }
+  }
+});

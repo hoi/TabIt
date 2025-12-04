@@ -67,17 +67,29 @@ async function runCleanup(): Promise<void> {
 
 // ============ TAB LIFECYCLE EVENTS ============
 
-// Track tab info before it's removed (for saving URL)
-const tabInfoCache = new Map<number, { url: string; title: string; favicon?: string }>();
+// Proactively save URL when a tagged tab loads a page
+// This ensures URLs are persisted even if browser/window closes abruptly
+chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
+  // Only act when the page has finished loading and we have URL + title
+  if (changeInfo.status !== 'complete' || !tab.url || !tab.title) {
+    return;
+  }
 
-// Keep track of tab info for when tabs are closed
-chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-  if (tab.url && tab.title) {
-    tabInfoCache.set(tabId, {
-      url: tab.url,
-      title: tab.title,
-      favicon: tab.favIconUrl,
-    });
+  // Skip chrome:// URLs
+  if (tab.url.startsWith('chrome://') || tab.url.startsWith('chrome-extension://')) {
+    return;
+  }
+
+  // Check if this tab has tags
+  const association = await getTabAssociation(tabId);
+  if (association && association.tagIds.length > 0) {
+    // Proactively save/update the URL for this tagged tab
+    await saveTabUrl(
+      tab.url,
+      tab.title,
+      association.tagIds,
+      tab.favIconUrl
+    );
   }
 });
 
@@ -108,27 +120,10 @@ chrome.tabs.onCreated.addListener(async (tab) => {
   }
 });
 
-// Handle tab closure
-chrome.tabs.onRemoved.addListener(async (tabId, removeInfo) => {
-  // Get the association before removing it
-  const association = await removeTabAssociation(tabId);
-
-  // If tab had tags, save the URL
-  if (association && association.tagIds.length > 0) {
-    const cachedInfo = tabInfoCache.get(tabId);
-
-    if (cachedInfo && cachedInfo.url && !cachedInfo.url.startsWith('chrome://')) {
-      await saveTabUrl(
-        cachedInfo.url,
-        cachedInfo.title,
-        association.tagIds,
-        cachedInfo.favicon
-      );
-    }
-  }
-
-  // Clean up cache
-  tabInfoCache.delete(tabId);
+// Handle tab closure - just clean up the association
+// URL is already saved proactively via onUpdated
+chrome.tabs.onRemoved.addListener(async (tabId) => {
+  await removeTabAssociation(tabId);
 });
 
 // ============ MESSAGE HANDLING ============
@@ -209,19 +204,7 @@ async function handleMessage(
       const tabIds = await getTabsByTagId(tagId);
 
       if (tabIds.length > 0) {
-        // Get tab info before closing
-        const tabs = await chrome.tabs.query({});
-        for (const tabId of tabIds) {
-          const tab = tabs.find(t => t.id === tabId);
-          if (tab && tab.url && tab.title) {
-            tabInfoCache.set(tabId, {
-              url: tab.url,
-              title: tab.title,
-              favicon: tab.favIconUrl,
-            });
-          }
-        }
-
+        // URLs are already saved proactively via onUpdated, just close the tabs
         await chrome.tabs.remove(tabIds);
       }
 
