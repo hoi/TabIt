@@ -20,14 +20,16 @@ body {
 
 /* Header */
 .header {
-  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
   margin-bottom: 32px;
 }
 
 .header .logo {
-  width: 64px;
-  height: 64px;
-  margin-bottom: 8px;
+  width: 48px;
+  height: 48px;
 }
 
 .header h1 {
